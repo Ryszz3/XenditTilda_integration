@@ -1,0 +1,184 @@
+<!--
+  Блок T123 для страницы корзины Tilda (Cart page)
+  Копировать ВСЁ содержимое в Zero Block Editor -> добавить блок T123
+
+  Перед публикацией заменить YOUR-DOMAIN.COM на реальный домен Django-сервера
+-->
+
+<style>
+    #xendit-payment-selector {
+        margin: 20px 0;
+        padding: 16px;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        background: #fff;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    #xendit-payment-selector label {
+        display: block;
+        padding: 10px 14px;
+        margin: 6px 0;
+        border: 2px solid #eee;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 15px;
+        transition: border-color 0.2s;
+    }
+    #xendit-payment-selector label:hover { border-color: #aaa; }
+    #xendit-payment-selector input[type="radio"] { margin-right: 8px; }
+    #xendit-payment-selector label.active { border-color: #000; background: #fafafa; }
+    #xendit-pay-btn {
+        display: none;
+        width: 100%;
+        padding: 14px;
+        margin-top: 12px;
+        background: #000;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        font-size: 16px;
+        cursor: pointer;
+        font-weight: 600;
+    }
+    #xendit-pay-btn:hover { opacity: 0.85; }
+    #xendit-pay-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #xendit-loading { display: none; text-align: center; padding: 12px; color: #666; }
+    #xendit-error { display: none; text-align: center; padding: 12px; color: #d00; background: #fff0f0; border-radius: 6px; margin-top: 8px; }
+</style>
+
+<div id="xendit-payment-selector">
+    <p style="font-weight:600; margin:0 0 8px;">Choose payment method:</p>
+
+    <label class="active">
+        <input type="radio" name="xendit-payment-method" value="paypal" checked>
+        PayPal (credit/debit card)
+    </label>
+
+    <label>
+        <input type="radio" name="xendit-payment-method" value="xendit">
+        Indonesian Banks / QRIS / E-Wallets (via Xendit)
+    </label>
+
+    <button id="xendit-pay-btn" type="button">Pay with Indonesian Banks / QRIS</button>
+    <div id="xendit-loading">Creating invoice, please wait...</div>
+    <div id="xendit-error"></div>
+</div>
+
+<script>
+(function() {
+    'use strict';
+
+    // ЗАМЕНИ НА РЕАЛЬНЫЙ ДОМЕН:
+    var DJANGO_CHECKOUT_URL = 'https://YOUR-DOMAIN.COM/api/checkout/xendit/';
+
+    var selector = document.getElementById('xendit-payment-selector');
+    var radioXendit = selector.querySelector('input[value="xendit"]');
+    var xenditBtn = document.getElementById('xendit-pay-btn');
+    var loadingDiv = document.getElementById('xendit-loading');
+    var errorDiv = document.getElementById('xendit-error');
+
+    var labels = selector.querySelectorAll('label');
+    function updateLabels() {
+        labels.forEach(function(l) { l.classList.remove('active'); });
+        if (radioXendit.checked) {
+            labels[1].classList.add('active');
+            xenditBtn.style.display = 'block';
+        } else {
+            labels[0].classList.add('active');
+            xenditBtn.style.display = 'none';
+        }
+    }
+
+    selector.querySelector('input[value="paypal"]').addEventListener('change', updateLabels);
+    radioXendit.addEventListener('change', updateLabels);
+
+    function getCartData() {
+        if (typeof tcart === 'undefined') throw new Error('Cart is empty');
+        var products = [];
+        for (var id in tcart.products) {
+            if (tcart.products.hasOwnProperty(id)) {
+                var p = tcart.products[id];
+                products.push({
+                    name: p.name || p.title || '',
+                    price: parseFloat(p.price) || 0,
+                    quantity: parseInt(p.quantity) || 1,
+                    sku: p.sku || p.article || ''
+                });
+            }
+        }
+        if (products.length === 0) throw new Error('Cart is empty');
+        return products;
+    }
+
+    function getCustomerData() {
+        return {
+            email: getVal('input[name="email"]'),
+            name: getVal('input[name="name"]'),
+            phone: getVal('input[name="phone"]')
+        };
+    }
+
+    function getDeliveryData() {
+        return {
+            method: getVal('select[name="delivery"]'),
+            address: getVal('textarea[name="address"]') || getVal('input[name="address"]')
+        };
+    }
+
+    function getVal(sel) {
+        var el = document.querySelector(sel);
+        return el ? el.value.trim() : '';
+    }
+
+    xenditBtn.addEventListener('click', function() {
+        xenditBtn.disabled = true;
+        loadingDiv.style.display = 'block';
+        errorDiv.style.display = 'none';
+
+        try {
+            var cart = getCartData();
+            var customer = getCustomerData();
+            var delivery = getDeliveryData();
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', DJANGO_CHECKOUT_URL, true);
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.timeout = 15000;
+
+            xhr.onload = function() {
+                loadingDiv.style.display = 'none';
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    var resp = JSON.parse(xhr.responseText);
+                    if (resp.invoice_url) {
+                        window.location.href = resp.invoice_url;
+                    } else {
+                        showError('Unexpected response from server.');
+                        xenditBtn.disabled = false;
+                    }
+                } else {
+                    try { var e = JSON.parse(xhr.responseText); showError(e.error || 'Server error.'); }
+                    catch(_) { showError('Server error. Try again.'); }
+                    xenditBtn.disabled = false;
+                }
+            };
+
+            xhr.onerror = function() { loadingDiv.style.display = 'none'; showError('Network error.'); xenditBtn.disabled = false; };
+            xhr.ontimeout = function() { loadingDiv.style.display = 'none'; showError('Request timed out.'); xenditBtn.disabled = false; };
+
+            xhr.send(JSON.stringify({ cart: cart, customer: customer, delivery: delivery }));
+
+        } catch (e) {
+            loadingDiv.style.display = 'none';
+            showError(e.message);
+            xenditBtn.disabled = false;
+        }
+    });
+
+    function showError(msg) {
+        errorDiv.textContent = msg;
+        errorDiv.style.display = 'block';
+    }
+
+    updateLabels();
+})();
+</script>

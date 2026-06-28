@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Failed — MINIMONOKINI</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; margin: 0; background: #f9f9f9;
+        }
+        .card {
+            background: white; padding: 48px; border-radius: 12px;
+            text-align: center; max-width: 480px; box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        }
+        .cross { font-size: 64px; margin-bottom: 16px; }
+        h1 { color: #333; margin: 0 0 8px; }
+        p { color: #666; line-height: 1.6; }
+        .btn {
+            display: inline-block; margin-top: 16px; padding: 12px 32px;
+            background: #000; color: #fff; text-decoration: none; border-radius: 6px;
+        }
+        .btn:hover { opacity: 0.8; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="cross">&#10007;</div>
+        <h1>Payment unsuccessful</h1>
+        <p>Something went wrong with your payment.</p>
+        {% if invoice_url %}
+            <a href="{{ invoice_url }}" class="btn">Try again</a>
+        {% endif %}
+        <p><a href="https://minimonokini.com">Back to minimonokini.com</a></p>
+    </div>
+</body>
+</html>
